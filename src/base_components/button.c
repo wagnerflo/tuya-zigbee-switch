@@ -62,17 +62,25 @@ void btn_update_debounced(button_t *button, uint8_t is_pressed,
         printf("Press detected\r\n");
         button->pressed_at_ms = changed_at;
         button->pressed       = true;
+
+        // Update the multi-press count before on_press, so on_press can read
+        // which press of a sequence this is (1 = first press).
+        bool in_multi_press_window =
+            changed_at - button->released_at_ms < button->multi_press_duration_ms;
+        if (in_multi_press_window) {
+            button->multi_press_cnt += 1;
+        } else {
+            button->multi_press_cnt = 1;
+        }
+
         if (button->on_press != NULL) {
             button->on_press(button->callback_param);
         }
-        if (changed_at - button->released_at_ms < button->multi_press_duration_ms) {
-            button->multi_press_cnt += 1;
+        if (in_multi_press_window) {
             printf("Multi press detected: %d\r\n", button->multi_press_cnt);
             if (button->on_multi_press != NULL) {
                 button->on_multi_press(button->callback_param, button->multi_press_cnt);
             }
-        } else {
-            button->multi_press_cnt = 1;
         }
     } else if (button->pressed && !is_pressed) {
         printf("Release detected\r\n");

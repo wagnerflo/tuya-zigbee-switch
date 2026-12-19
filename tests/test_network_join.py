@@ -126,6 +126,31 @@ def test_leaves_on_multipress_configurable() -> None:
         assert device.status()["joined"] != str(HAL_ZIGBEE_NETWORK_JOINED)
 
 
+def test_multipress_count_restarts_after_window() -> None:
+    """A pause longer than the multi-press window (800 ms) restarts the count."""
+    with StubProc(device_config="A;B;SA0u;RB1;") as proc:
+        device = Device(proc)
+        assert device.status()["joined"] == str(HAL_ZIGBEE_NETWORK_JOINED)
+
+        # 9 presses, then a pause longer than the window
+        for _ in range(9):
+            device.click_button("A0")
+        device.step_time(1_000)
+
+        # This press starts a new sequence (count = 1), so no reset
+        device.click_button("A0")
+        assert device.status()["joined"] == str(HAL_ZIGBEE_NETWORK_JOINED)
+
+        # 8 more presses: count = 9, still no reset
+        for _ in range(8):
+            device.click_button("A0")
+        assert device.status()["joined"] == str(HAL_ZIGBEE_NETWORK_JOINED)
+
+        # 10th press of the new sequence resets
+        device.click_button("A0")
+        assert device.status()["joined"] != str(HAL_ZIGBEE_NETWORK_JOINED)
+
+
 def test_multipress_reset_disabled_when_zero() -> None:
     with StubProc(device_config="A;B;SA0u;RB1;") as proc:
         device = Device(proc)
