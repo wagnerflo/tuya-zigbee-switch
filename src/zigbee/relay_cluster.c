@@ -1,6 +1,7 @@
 #include "relay_cluster.h"
 #include "cluster_common.h"
 #include "consts.h"
+#include "device_config/cluster_limits.h"
 #include "device_config/nvm_items.h"
 #include "hal/nvm.h"
 #include "hal/printf_selector.h"
@@ -36,7 +37,7 @@ void relay_cluster_handle_startup_mode(zigbee_relay_cluster *cluster);
 
 void sync_indicator_led(zigbee_relay_cluster *cluster);
 
-zigbee_relay_cluster *relay_cluster_by_endpoint[10];
+zigbee_relay_cluster *relay_cluster_by_endpoint[ENDPOINT_LOOKUP_SIZE];
 
 void relay_cluster_callback_attr_write_trampoline(uint8_t endpoint,
                                                   uint16_t attribute_id) {
@@ -45,7 +46,7 @@ void relay_cluster_callback_attr_write_trampoline(uint8_t endpoint,
 }
 
 void update_relay_clusters() {
-    for (int i = 0; i < 10; i++) {
+    for (int i = 1; i <= MAX_ZIGBEE_ENDPOINTS; i++) {
         if (relay_cluster_by_endpoint[i] != NULL) {
             sync_indicator_led(relay_cluster_by_endpoint[i]);
         }

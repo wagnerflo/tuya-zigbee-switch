@@ -64,7 +64,7 @@ zigbee_cover_cluster cover_clusters[MAX_COVER_CLUSTERS];
 uint8_t cover_clusters_cnt = 0;
 
 hal_zigbee_cluster  clusters[MAX_CLUSTERS_TOTAL];
-hal_zigbee_endpoint endpoints[10];
+hal_zigbee_endpoint endpoints[MAX_ZIGBEE_ENDPOINTS];
 
 uint16_t relay_pulse_ms = 100;
 uint16_t pulse_delay_ms = (uint16_t)-1;

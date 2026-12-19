@@ -1,4 +1,5 @@
 #include "cover_cluster.h"
+#include "device_config/cluster_limits.h"
 #include "base_components/relay.h"
 #include "cluster_common.h"
 #include "consts.h"
@@ -33,7 +34,7 @@
 // walks away without stopping the motor.
 #define MANUAL_MODE_TIMEOUT_MS    300000
 
-static zigbee_cover_cluster *      cover_cluster_by_endpoint[10];
+static zigbee_cover_cluster *      cover_cluster_by_endpoint[ENDPOINT_LOOKUP_SIZE];
 static zigbee_cover_cluster_config nv_config_buffer;
 
 // Window covering type attribute - required by ZCL spec but not actively used.
