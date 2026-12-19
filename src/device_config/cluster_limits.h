@@ -1,6 +1,12 @@
 #ifndef _CLUSTER_LIMITS_H_
 #define _CLUSTER_LIMITS_H_
 
+// maximum number of Zigbee endpoints; endpoint numbers are 1..MAX_ZIGBEE_ENDPOINTS
+#define MAX_ZIGBEE_ENDPOINTS         10
+
+// size of lookup tables indexed by endpoint number (1-based, index 0 unused)
+#define ENDPOINT_LOOKUP_SIZE         (MAX_ZIGBEE_ENDPOINTS + 1)
+
 // maximum number of each cluster type a device config can define
 #define MAX_SWITCH_CLUSTERS          4
 #define MAX_RELAY_CLUSTERS           4

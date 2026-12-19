@@ -2,6 +2,7 @@
 #include "base_components/relay.h"
 #include "cluster_common.h"
 #include "consts.h"
+#include "device_config/cluster_limits.h"
 #include "device_config/nvm_items.h"
 #include "hal/nvm.h"
 
@@ -32,7 +33,7 @@ void switch_cluster_on_button_long_press(zigbee_switch_cluster *cluster);
 static bool switch_cluster_has_valid_relay(
     const zigbee_switch_cluster *cluster);
 
-zigbee_switch_cluster *switch_cluster_by_endpoint[10];
+zigbee_switch_cluster *switch_cluster_by_endpoint[ENDPOINT_LOOKUP_SIZE];
 
 static void sync_switch_indicator_led(zigbee_switch_cluster *cluster) {
     if (cluster->indicator_led == NULL) {

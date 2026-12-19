@@ -2,6 +2,7 @@
 #include "basic_cluster.h"
 #include "cluster_common.h"
 #include "consts.h"
+#include "device_config/cluster_limits.h"
 #include "device_config/nvm_items.h"
 #include "hal/nvm.h"
 #include "hal/printf_selector.h"
@@ -25,7 +26,7 @@
 extern zigbee_cover_cluster cover_clusters[];
 extern uint8_t cover_clusters_cnt;
 
-static zigbee_cover_switch_cluster *      cover_switch_cluster_by_endpoint[10];
+static zigbee_cover_switch_cluster *      cover_switch_cluster_by_endpoint[ENDPOINT_LOOKUP_SIZE];
 static zigbee_cover_switch_cluster_config nv_config_buffer;
 
 static const uint8_t  multistate_out_of_service = 0;
