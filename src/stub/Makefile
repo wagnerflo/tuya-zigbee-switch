@@ -77,6 +77,13 @@ CFLAGS := -Wall -Wno-unused-parameter -Wno-unused-variable -g -O0 \
 
 LDFLAGS := -lpthread
 
+SANITIZE ?=
+ifneq ($(strip $(SANITIZE)),)
+SANITIZE_FLAGS := -fsanitize=$(SANITIZE) -fno-sanitize-recover=all -fno-omit-frame-pointer
+CFLAGS  += $(SANITIZE_FLAGS)
+LDFLAGS += $(SANITIZE_FLAGS)
+endif
+
 # Build targets
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)

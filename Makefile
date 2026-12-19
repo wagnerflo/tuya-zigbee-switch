@@ -30,6 +30,7 @@ help:
 	@echo ""
 	@echo "Testing:"
 	@echo "  make tests          - Run full pytest suite against stub device"
+	@echo "  make tests-sanitize - Same, stub built with ASan and UBSan"
 	@echo ""
 	@echo "Bootloader:"
 	@echo "  make silabs/bootloader_build   - Build bootloader"
@@ -87,6 +88,13 @@ PYTHON ?= $(shell command -v python >/dev/null 2>&1 && echo python || echo pytho
 tests: stub/build stub/build_end_device
 	$(PYTHON) -m pytest tests/ -v
 
+# Run pytest tests with the stub built with sanitizers, so memory errors
+# and undefined behavior fail the tests. Choose others options with e.g.
+# SANITIZE=address
+tests-sanitize: export SANITIZE ?= address,undefined
+tests-sanitize: stub/build stub/build_end_device
+	$(PYTHON) -m pytest tests/ -v
+
 # Format all C/H files using uncrustify
 format:
 	find src -name '*.c' -o -name '*.h' | xargs uncrustify -c uncrustify.cfg --replace --no-backup
@@ -99,4 +107,4 @@ setup: silabs/tools/all telink/tools/all setup_venv
 
 
 # Define available targets for help
-.PHONY: help setup setup_venv stub/% silabs/% telink/% tests tools/% board/% format
+.PHONY: help setup setup_venv stub/% silabs/% telink/% tests tests-sanitize tools/% board/% format
