@@ -42,6 +42,7 @@ class StubProc:
         self._evt_q: queue.Queue[Event] = queue.Queue()
         self._reader_thread: threading.Thread | None = None
         self._stderr_forward_thread: threading.Thread | None = None
+        self.sanitizer_reports: list[str] = []
         self.on_event: list[Callable[[Event], None]] = []
 
     def __enter__(self) -> "StubProc":
@@ -70,18 +71,28 @@ class StubProc:
         return self
 
     def stop(self, kill_after: float = 0.02) -> None:
-        if not self.proc or not self.is_running():
+        if not self.proc:
             return
-        try:
-            self.exec("q", timeout=0.2)
-        except Exception:
-            pass
-        try:
-            self.proc.wait(timeout=kill_after)
-        except subprocess.TimeoutExpired:
-            self.proc.kill()
-            self.proc.wait()
+        if self.is_running():
+            try:
+                self.exec("q", timeout=0.2)
+            except Exception:
+                pass
+            try:
+                self.proc.wait(timeout=kill_after)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
         self.proc = None
+        # Fail the test if a sanitizer reported an error, even after the
+        # last assertion.
+        if self._stderr_forward_thread:
+            self._stderr_forward_thread.join(timeout=1.0)
+        if self.sanitizer_reports:
+            raise AssertionError(
+                "Sanitizer reported an error in the stub:\n"
+                + "\n".join(self.sanitizer_reports)
+            )
 
     def is_running(self) -> bool:
         return self.proc is not None and self.proc.poll() is None
@@ -100,6 +111,8 @@ class StubProc:
 
         for line in self.proc.stderr:
             print(line.rstrip(), file=sys.stderr)
+            if "ERROR: AddressSanitizer" in line or "runtime error:" in line:
+                self.sanitizer_reports.append(line.rstrip())
 
     def _read_loop(self) -> None:
         assert self.proc and self.proc.stdout and self.proc.stderr
