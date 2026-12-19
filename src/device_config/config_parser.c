@@ -19,6 +19,7 @@
 #include "base_components/battery.h"
 #include "config_nv.h"
 #include "device_config/device_params_nv.h"
+#include "device_config/cluster_limits.h"
 #include "device_config/reset.h"
 #include "hal/system.h"
 #include "hal/zigbee.h"
@@ -50,19 +51,19 @@ zigbee_basic_cluster basic_cluster = {
 
 zigbee_group_cluster group_cluster = {};
 
-zigbee_switch_cluster switch_clusters[4];
+zigbee_switch_cluster switch_clusters[MAX_SWITCH_CLUSTERS];
 uint8_t switch_clusters_cnt = 0;
 
-zigbee_relay_cluster relay_clusters[4];
+zigbee_relay_cluster relay_clusters[MAX_RELAY_CLUSTERS];
 uint8_t relay_clusters_cnt = 0;
 
-zigbee_cover_switch_cluster cover_switch_clusters[3];
+zigbee_cover_switch_cluster cover_switch_clusters[MAX_COVER_SWITCH_CLUSTERS];
 uint8_t cover_switch_clusters_cnt = 0;
 
-zigbee_cover_cluster cover_clusters[3];
+zigbee_cover_cluster cover_clusters[MAX_COVER_CLUSTERS];
 uint8_t cover_clusters_cnt = 0;
 
-hal_zigbee_cluster  clusters[32];
+hal_zigbee_cluster  clusters[MAX_CLUSTERS_TOTAL];
 hal_zigbee_endpoint endpoints[10];
 
 uint16_t relay_pulse_ms = 100;
