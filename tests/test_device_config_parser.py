@@ -18,6 +18,17 @@ from zcl_consts import (
 )
 
 
+@pytest.mark.parametrize(
+    "device_config",
+    [
+        # Default test config: 32 clusters
+        "StubManufacturer;StubDevice;LC0;SA0u;SA1u;SA2u;SA3u;RB0;RB1;RB2;RB3;CC0C1;CC2C3;",
+        # 4 switches, 4 relays, cover switch, cover: 34 clusters, more than
+        # the former fixed pool of 32
+        "A;B;SA0u;SA1u;SA2u;SA3u;RB0;RB1;RB2;RB3;XC0C1u;CC2C3;",
+    ],
+    ids=["default_32_clusters", "34_clusters"],
+)
 def test_endpoints_layout_matches_config(device: Device, device_config: str):
     # smoke: basic cluster present on ep1
     # relying on zcl_list_attrs output via read interface
