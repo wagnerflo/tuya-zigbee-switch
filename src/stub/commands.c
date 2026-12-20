@@ -150,6 +150,24 @@ static int cmd_zcl_list_attrs(int argc, char **argv) {
     return 0;
 }
 
+static int cmd_zcl_list_clusters(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+    uint8_t endpoints_count        = 0;
+    hal_zigbee_endpoint *endpoints = stub_zigbee_get_endpoints(&endpoints_count);
+
+    for (int i = 0; endpoints != NULL && i < endpoints_count; i++) {
+        for (int j = 0; j < endpoints[i].cluster_count; j++) {
+            hal_zigbee_cluster *cluster = &endpoints[i].clusters[j];
+            io_evt("zcl_cluster ep=%u cluster=0x%04X server=%u attrs=%u",
+                   endpoints[i].endpoint, cluster->cluster_id,
+                   cluster->is_server, cluster->attribute_count);
+        }
+    }
+    io_res_ok("count=%u", endpoints_count);
+    return 0;
+}
+
 static int cmd_zcl_read(int argc, char **argv) {
     if (argc != 4) {
         fprintf(stderr, "Usage: zcl_read <ep:dec> <cluster:hex> <attr:hex>\n");
@@ -389,6 +407,7 @@ static const SimpleReplCommand kCmds[] = {
     { "zcl_read",            cmd_zcl_read            },
     { "zcl_write",           cmd_zcl_write           },
     { "zcl_list_attrs",      cmd_zcl_list_attrs      },
+    { "zcl_list_clusters",   cmd_zcl_list_clusters   },
     { "zcl_cmd",             cmd_zcl_cmd             },
     { "zcl_cmd_no_activity", cmd_zcl_cmd_no_activity },
     { "freeze_time",         cmd_freeze_time         },

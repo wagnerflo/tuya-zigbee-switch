@@ -94,6 +94,7 @@ void stub_app_print_help(void) {
     puts("  set_pin <pin> <0|1>                   - Simulate GPIO input");
     puts("  read_pin <pin>                        - Read GPIO output");
     puts("  zcl_list_attrs                        - List all Zigbee attributes");
+    puts("  zcl_list_clusters                     - List all clusters (machine mode events)");
     puts("  zcl_read <ep> <cluster> <attr>        - Read attribute (ep dec, IDs "
          "hex)");
     puts("  zcl_write <ep> <cluster> <attr> <v>   - Write attribute (v dec/hex)");

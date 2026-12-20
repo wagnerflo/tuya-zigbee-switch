@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 
 from client import StubProc
@@ -11,9 +14,12 @@ from zcl_consts import (
     ZCL_ATTR_WINDOW_COVERING_MOVING,
     ZCL_CLUSTER_BASIC,
     ZCL_CLUSTER_COVER_SWITCH_CONFIG,
+    ZCL_CLUSTER_GROUPS,
+    ZCL_CLUSTER_LEVEL_CONTROL,
     ZCL_CLUSTER_MULTISTATE_INPUT_BASIC,
     ZCL_CLUSTER_ON_OFF,
     ZCL_CLUSTER_ON_OFF_SWITCH_CONFIG,
+    ZCL_CLUSTER_OTA_BOOTLOAD,
     ZCL_CLUSTER_WINDOW_COVERING,
 )
 
@@ -110,3 +116,120 @@ def test_various_configs_boot(cfg: str):
         _ = d.read_zigbee_attr(1, ZCL_CLUSTER_BASIC, ZCL_ATTR_BASIC_MFR_NAME)
     finally:
         p.stop()
+
+
+# (cluster_id, is_server) added per endpoint type, in order
+SWITCH_CLUSTERS = [
+    (ZCL_CLUSTER_ON_OFF_SWITCH_CONFIG, True),
+    (ZCL_CLUSTER_ON_OFF, False),
+    (ZCL_CLUSTER_MULTISTATE_INPUT_BASIC, True),
+    (ZCL_CLUSTER_LEVEL_CONTROL, False),
+]
+RELAY_CLUSTERS = [
+    (ZCL_CLUSTER_ON_OFF, True),
+    (ZCL_CLUSTER_LEVEL_CONTROL, True),
+    (ZCL_CLUSTER_GROUPS, True),
+]
+COVER_SWITCH_CLUSTERS = [
+    (ZCL_CLUSTER_COVER_SWITCH_CONFIG, True),
+    (ZCL_CLUSTER_WINDOW_COVERING, False),
+    (ZCL_CLUSTER_MULTISTATE_INPUT_BASIC, True),
+]
+COVER_CLUSTERS = [
+    (ZCL_CLUSTER_WINDOW_COVERING, True),
+]
+EP1_FIXED_CLUSTERS = [
+    (ZCL_CLUSTER_BASIC, True),
+    (ZCL_CLUSTER_OTA_BOOTLOAD, False),
+]
+
+
+@pytest.mark.parametrize(
+    "device_config",
+    [
+        # Default test config: 10 endpoints, 32 clusters
+        "StubManufacturer;StubDevice;LC0;SA0u;SA1u;SA2u;SA3u;RB0;RB1;RB2;RB3;CC0C1;CC2C3;",
+        # Every endpoint type: 34 clusters
+        "A;B;SA0u;SA1u;SA2u;SA3u;RB0;RB1;RB2;RB3;XC0C1u;CC2C3;",
+    ],
+    ids=["default", "all_endpoint_types"],
+)
+def test_endpoint_cluster_lists(device: Device, device_config: str):
+    """Every endpoint has exactly the clusters of its type, in order."""
+    parts = [p for p in device_config.split(";") if p][2:]
+    types = (
+        [SWITCH_CLUSTERS] * sum(p.startswith("S") for p in parts)
+        + [RELAY_CLUSTERS] * sum(p.startswith("R") for p in parts)
+        + [COVER_SWITCH_CLUSTERS] * sum(p.startswith("X") for p in parts)
+        + [COVER_CLUSTERS] * sum(p.startswith("C") for p in parts)
+    )
+
+    for ep, expected in enumerate(types, start=1):
+        if ep == 1:
+            expected = EP1_FIXED_CLUSTERS + expected
+        assert device.list_clusters(ep) == expected, f"endpoint {ep}"
+
+
+CLUSTER_LIMITS_H = (
+    Path(__file__).resolve().parent.parent / "src" / "device_config" / "cluster_limits.h"
+)
+
+END_DEVICE_CMD = ["./build/stub/stub_end_device"]
+
+
+def read_cluster_limits() -> dict[str, int]:
+    """Numeric #defines from cluster_limits.h, e.g. {"CLUSTERS_PER_SWITCH": 4}."""
+    text = CLUSTER_LIMITS_H.read_text()
+    return {
+        m.group(1): int(m.group(2))
+        for m in re.finditer(r"^#define\s+(\w+)\s+(\d+)\b", text, re.MULTILINE)
+    }
+
+
+def assert_limit(limits: dict[str, int], name: str, actual: int, what: str) -> None:
+    assert limits[name] == actual, (
+        f"{name} is {limits[name]}, but {what} has {actual} clusters: "
+        f"update src/device_config/cluster_limits.h"
+    )
+
+
+def test_cluster_limits_match_endpoints():
+    """CLUSTERS_PER_* in cluster_limits.h match the clusters the firmware adds.
+
+    The cluster pool is sized from these constants. If a cluster is added to
+    an endpoint type without raising its constant, the pool can become too
+    small without any other test noticing.
+    """
+    limits = read_cluster_limits()
+    # ep1 switch (+ fixed clusters), ep2 switch, ep3 relay, ep4 cover switch,
+    # ep5 cover
+    with StubProc(device_config="A;B;SA0u;SA1u;RB0;XC0C1u;CC2C3;") as proc:
+        device = Device(proc)
+        assert_limit(limits, "CLUSTERS_PER_SWITCH", len(device.list_clusters(2)),
+                     "a switch endpoint")
+        assert_limit(limits, "CLUSTERS_PER_RELAY", len(device.list_clusters(3)),
+                     "a relay endpoint")
+        assert_limit(limits, "CLUSTERS_PER_COVER_SWITCH", len(device.list_clusters(4)),
+                     "a cover switch endpoint")
+        assert_limit(limits, "CLUSTERS_PER_COVER", len(device.list_clusters(5)),
+                     "a cover endpoint")
+
+    # Router without switches or relays: endpoint 1 has only the fixed
+    # clusters (Basic, OTA), within CLUSTERS_FIXED
+    with StubProc(device_config="A;B;") as proc:
+        fixed = len(Device(proc).list_clusters(1))
+        assert fixed <= limits["CLUSTERS_FIXED"], (
+            f"CLUSTERS_FIXED is {limits['CLUSTERS_FIXED']}, but endpoint 1 of a "
+            f"router has {fixed} fixed clusters: update "
+            f"src/device_config/cluster_limits.h"
+        )
+
+
+def test_cluster_limits_fixed_on_battery_end_device():
+    """Battery end device: Basic, OTA, PowerCfg and PollControl on endpoint 1."""
+    limits = read_cluster_limits()
+    # No switches or relays, so endpoint 1 has only the fixed clusters
+    with StubProc(cmd=END_DEVICE_CMD, device_config="A;B;BTC5;") as proc:
+        fixed = len(Device(proc).list_clusters(1))
+        assert_limit(limits, "CLUSTERS_FIXED", fixed,
+                     "endpoint 1 of a battery end device")

@@ -366,6 +366,17 @@ class Device:
 
         wait_for(_announce_sent, timeout=timeout, interval=interval)
 
+    def list_clusters(self, endpoint: int) -> list[tuple[int, bool]]:
+        """Return (cluster_id, is_server) for all clusters of an endpoint."""
+        start = len(self._events)
+        res = self.p.exec("zcl_list_clusters")
+        assert res.ok, f"List clusters failed: {res.payload}"
+        return [
+            (int(e.payload["cluster"], 16), e.payload["server"] == "1")
+            for e in self._events[start:]
+            if e.kind == "zcl_cluster" and int(e.payload["ep"]) == endpoint
+        ]
+
     def zcl_list_cmds(
         self, endpoint: int | None = None, cluster: int | None = None
     ) -> list[ZCLCommandEvent]:
