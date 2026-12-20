@@ -366,16 +366,26 @@ class Device:
 
         wait_for(_announce_sent, timeout=timeout, interval=interval)
 
-    def list_clusters(self, endpoint: int) -> list[tuple[int, bool]]:
-        """Return (cluster_id, is_server) for all clusters of an endpoint."""
+    def _cluster_events(self, endpoint: int) -> list[Event]:
         start = len(self._events)
         res = self.p.exec("zcl_list_clusters")
         assert res.ok, f"List clusters failed: {res.payload}"
         return [
-            (int(e.payload["cluster"], 16), e.payload["server"] == "1")
+            e
             for e in self._events[start:]
             if e.kind == "zcl_cluster" and int(e.payload["ep"]) == endpoint
         ]
+
+    def list_clusters(self, endpoint: int) -> list[tuple[int, bool]]:
+        """Return (cluster_id, is_server) for all clusters of an endpoint."""
+        return [
+            (int(e.payload["cluster"], 16), e.payload["server"] == "1")
+            for e in self._cluster_events(endpoint)
+        ]
+
+    def count_attributes(self, endpoint: int) -> int:
+        """Return the number of attributes of all clusters of an endpoint."""
+        return sum(int(e.payload["attrs"]) for e in self._cluster_events(endpoint))
 
     def zcl_list_cmds(
         self, endpoint: int | None = None, cluster: int | None = None

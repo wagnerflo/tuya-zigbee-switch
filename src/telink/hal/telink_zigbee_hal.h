@@ -1,5 +1,6 @@
 #pragma once
 
+#include "device_config/cluster_limits.h"
 #include "hal/zigbee.h"
 
 #pragma pack(push, 1)
@@ -12,7 +13,7 @@
 #define MAX_ENDPOINTS         8
 #define MAX_IN_CLUSTERS       32
 #define MAX_OUT_CLUSTERS      32
-#define MAX_ATTRS             128
+#define MAX_ATTRS             MAX_ATTRS_TOTAL
 #define OTA_QUERY_INTERVAL    15 * 60 // 15 minutes
 
 // Network module functions (implemented in zigbee_network.c)

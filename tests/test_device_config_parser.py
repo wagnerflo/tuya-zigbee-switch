@@ -186,9 +186,11 @@ def read_cluster_limits() -> dict[str, int]:
     }
 
 
-def assert_limit(limits: dict[str, int], name: str, actual: int, what: str) -> None:
+def assert_limit(
+    limits: dict[str, int], name: str, actual: int, what: str, unit: str = "clusters"
+) -> None:
     assert limits[name] == actual, (
-        f"{name} is {limits[name]}, but {what} has {actual} clusters: "
+        f"{name} is {limits[name]}, but {what} has {actual} {unit}: "
         f"update src/device_config/cluster_limits.h"
     )
 
@@ -233,3 +235,45 @@ def test_cluster_limits_fixed_on_battery_end_device():
         fixed = len(Device(proc).list_clusters(1))
         assert_limit(limits, "CLUSTERS_FIXED", fixed,
                      "endpoint 1 of a battery end device")
+
+
+def test_attr_limits_match_endpoints():
+    """ATTRS_PER_* in cluster_limits.h match the attributes the firmware adds.
+
+    The Telink and Silabs attribute tables are sized from these constants and
+    don't check bounds. The stub has no such table, so an overflow would go
+    unnoticed in all other tests.
+    """
+    limits = read_cluster_limits()
+    # ep1 switch (+ fixed clusters), ep2 switch, ep3 relay with indicator LED
+    # (most attributes), ep4 cover switch, ep5 cover
+    with StubProc(device_config="A;B;SA0u;SA1u;RB0;IB1;XC0C1u;CC2C3;") as proc:
+        device = Device(proc)
+        assert_limit(limits, "ATTRS_PER_SWITCH", device.count_attributes(2),
+                     "a switch endpoint", "attributes")
+        assert_limit(limits, "ATTRS_PER_RELAY", device.count_attributes(3),
+                     "a relay endpoint with indicator LED", "attributes")
+        assert_limit(limits, "ATTRS_PER_COVER_SWITCH", device.count_attributes(4),
+                     "a cover switch endpoint", "attributes")
+        assert_limit(limits, "ATTRS_PER_COVER", device.count_attributes(5),
+                     "a cover endpoint", "attributes")
+
+    # Router without switches or relays, with status LED (one more Basic
+    # attribute): endpoint 1 has only the fixed clusters, within ATTRS_FIXED
+    with StubProc(device_config="A;B;LC0;") as proc:
+        fixed = Device(proc).count_attributes(1)
+        assert fixed <= limits["ATTRS_FIXED"], (
+            f"ATTRS_FIXED is {limits['ATTRS_FIXED']}, but endpoint 1 of a "
+            f"router has {fixed} fixed attributes: update "
+            f"src/device_config/cluster_limits.h"
+        )
+
+
+def test_attr_limits_fixed_on_battery_end_device():
+    """Battery end device with status LED: Basic, OTA, PowerCfg, PollControl."""
+    limits = read_cluster_limits()
+    with StubProc(cmd=END_DEVICE_CMD, device_config="A;B;LC0;BTC5;") as proc:
+        fixed = Device(proc).count_attributes(1)
+        assert_limit(limits, "ATTRS_FIXED", fixed,
+                     "endpoint 1 of a battery end device with status LED",
+                     "attributes")
