@@ -14,10 +14,11 @@
 #define MAX_COVER_CLUSTERS           3
 
 // number of hal_zigbee_cluster entries each *_add_to_endpoint() adds
-#define CLUSTERS_PER_SWITCH          4 // OnOffSwitchConfig
+#define CLUSTERS_PER_SWITCH          5 // OnOffSwitchConfig
                                        // OnOff client
                                        // MultistateInput
                                        // Level client
+                                       // Scenes client
 #define CLUSTERS_PER_RELAY           3 // OnOff
                                        // Level
                                        // Groups

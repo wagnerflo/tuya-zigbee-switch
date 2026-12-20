@@ -20,6 +20,7 @@ from zcl_consts import (
     ZCL_CLUSTER_ON_OFF,
     ZCL_CLUSTER_ON_OFF_SWITCH_CONFIG,
     ZCL_CLUSTER_OTA_BOOTLOAD,
+    ZCL_CLUSTER_SCENES,
     ZCL_CLUSTER_WINDOW_COVERING,
 )
 
@@ -27,13 +28,13 @@ from zcl_consts import (
 @pytest.mark.parametrize(
     "device_config",
     [
-        # Default test config: 32 clusters
+        # Default test config: 36 clusters
         "StubManufacturer;StubDevice;LC0;SA0u;SA1u;SA2u;SA3u;RB0;RB1;RB2;RB3;CC0C1;CC2C3;",
-        # 4 switches, 4 relays, cover switch, cover: 34 clusters, more than
+        # 4 switches, 4 relays, cover switch, cover: 38 clusters, more than
         # the former fixed pool of 32
         "A;B;SA0u;SA1u;SA2u;SA3u;RB0;RB1;RB2;RB3;XC0C1u;CC2C3;",
     ],
-    ids=["default_32_clusters", "34_clusters"],
+    ids=["default_36_clusters", "38_clusters"],
 )
 def test_endpoints_layout_matches_config(device: Device, device_config: str):
     # smoke: basic cluster present on ep1
@@ -124,6 +125,7 @@ SWITCH_CLUSTERS = [
     (ZCL_CLUSTER_ON_OFF, False),
     (ZCL_CLUSTER_MULTISTATE_INPUT_BASIC, True),
     (ZCL_CLUSTER_LEVEL_CONTROL, False),
+    (ZCL_CLUSTER_SCENES, False),
 ]
 RELAY_CLUSTERS = [
     (ZCL_CLUSTER_ON_OFF, True),
@@ -147,9 +149,9 @@ EP1_FIXED_CLUSTERS = [
 @pytest.mark.parametrize(
     "device_config",
     [
-        # Default test config: 10 endpoints, 32 clusters
+        # Default test config: 10 endpoints, 36 clusters
         "StubManufacturer;StubDevice;LC0;SA0u;SA1u;SA2u;SA3u;RB0;RB1;RB2;RB3;CC0C1;CC2C3;",
-        # Every endpoint type: 34 clusters
+        # Every endpoint type: 38 clusters
         "A;B;SA0u;SA1u;SA2u;SA3u;RB0;RB1;RB2;RB3;XC0C1u;CC2C3;",
     ],
     ids=["default", "all_endpoint_types"],
@@ -170,6 +172,20 @@ def test_endpoint_cluster_lists(device: Device, device_config: str):
         assert device.list_clusters(ep) == expected, f"endpoint {ep}"
 
 
+def test_scenes_client_only_on_switch_endpoints(device: Device, device_config: str):
+    """Switch endpoints have a Scenes client cluster for binding; others don't."""
+    parts = [p for p in device_config.split(";") if p][2:]
+    num_switches = sum(p.startswith("S") for p in parts)
+    num_endpoints = sum(p[0] in "SRXC" for p in parts)
+
+    for ep in range(1, num_endpoints + 1):
+        clusters = device.list_clusters(ep)
+        if ep <= num_switches:
+            assert (ZCL_CLUSTER_SCENES, False) in clusters, f"endpoint {ep}"
+        else:
+            assert all(c != ZCL_CLUSTER_SCENES for c, _ in clusters), f"endpoint {ep}"
+
+
 CLUSTER_LIMITS_H = (
     Path(__file__).resolve().parent.parent / "src" / "device_config" / "cluster_limits.h"
 )
@@ -178,7 +194,7 @@ END_DEVICE_CMD = ["./build/stub/stub_end_device"]
 
 
 def read_cluster_limits() -> dict[str, int]:
-    """Numeric #defines from cluster_limits.h, e.g. {"CLUSTERS_PER_SWITCH": 4}."""
+    """Numeric #defines from cluster_limits.h, e.g. {"CLUSTERS_PER_SWITCH": 5}."""
     text = CLUSTER_LIMITS_H.read_text()
     return {
         m.group(1): int(m.group(2))

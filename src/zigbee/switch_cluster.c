@@ -168,6 +168,13 @@ void switch_cluster_add_to_endpoint(zigbee_switch_cluster *cluster,
     endpoint->clusters[endpoint->cluster_count].attributes      = NULL;
     endpoint->clusters[endpoint->cluster_count].is_server       = 0;
     endpoint->cluster_count++;
+
+    // Output Scenes to recall scenes in bound groups
+    endpoint->clusters[endpoint->cluster_count].cluster_id      = ZCL_CLUSTER_SCENES;
+    endpoint->clusters[endpoint->cluster_count].attribute_count = 0;
+    endpoint->clusters[endpoint->cluster_count].attributes      = NULL;
+    endpoint->clusters[endpoint->cluster_count].is_server       = 0;
+    endpoint->cluster_count++;
 }
 
 // Perform the relay action for ON position (position 1 in ZCL docs)
