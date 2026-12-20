@@ -27,5 +27,8 @@
 
 #define NV_ITEM_MULTI_PRESS_RESET_COUNT    33
 #define NV_ITEM_POLL_CONTROL_CONFIG        34
+// 35..39: scene config of switch 0..4
+#define NV_ITEM_SWITCH_SCENE_CONFIG(switch_idx) \
+        (NV_ITEM_POLL_CONTROL_CONFIG + 1 + switch_idx)
 
 #endif /* DEVICE_CONFIG_NVM_ITEMS_H_ */

@@ -78,6 +78,8 @@ static void switch_cluster_flash_indicator(zigbee_switch_cluster *cluster) {
 
 void switch_cluster_store_attrs_to_nv(zigbee_switch_cluster *cluster);
 void switch_cluster_load_attrs_from_nv(zigbee_switch_cluster *cluster);
+static void switch_cluster_store_scene_config_to_nv(zigbee_switch_cluster *cluster);
+static void switch_cluster_load_scene_config_from_nv(zigbee_switch_cluster *cluster);
 void switch_cluster_on_write_attr(zigbee_switch_cluster *cluster,
                                   uint16_t attribute_id);
 
@@ -94,6 +96,7 @@ void switch_cluster_add_to_endpoint(zigbee_switch_cluster *cluster,
     switch_cluster_by_endpoint[endpoint->endpoint] = cluster;
     cluster->endpoint = endpoint->endpoint;
     switch_cluster_load_attrs_from_nv(cluster);
+    switch_cluster_load_scene_config_from_nv(cluster);
 
     cluster->button->on_press =
         (ev_button_callback_t)switch_cluster_on_button_press;
@@ -120,11 +123,19 @@ void switch_cluster_add_to_endpoint(zigbee_switch_cluster *cluster,
                ZCL_DATA_TYPE_UINT8, ATTR_WRITABLE, cluster->level_move_rate);
     SETUP_ATTR(7, ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_BINDING_MODE,
                ZCL_DATA_TYPE_ENUM8, ATTR_WRITABLE, cluster->binded_mode);
+    SETUP_ATTR(8, ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_SCENE_GROUP_ID,
+               ZCL_DATA_TYPE_UINT16, ATTR_WRITABLE, cluster->scene_group_id);
+    SETUP_ATTR(9, ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_DOUBLE_SCENE_ID,
+               ZCL_DATA_TYPE_UINT8, ATTR_WRITABLE, cluster->double_press_scene_id);
+    SETUP_ATTR(10, ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_TRIPLE_SCENE_ID,
+               ZCL_DATA_TYPE_UINT8, ATTR_WRITABLE, cluster->triple_press_scene_id);
+    SETUP_ATTR(11, ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_LONG_PRESS_ACT,
+               ZCL_DATA_TYPE_ENUM8, ATTR_WRITABLE, cluster->long_press_action);
 
     // Configuration
     endpoint->clusters[endpoint->cluster_count].cluster_id =
         ZCL_CLUSTER_ON_OFF_SWITCH_CONFIG;
-    endpoint->clusters[endpoint->cluster_count].attribute_count = 8;
+    endpoint->clusters[endpoint->cluster_count].attribute_count = 12;
     endpoint->clusters[endpoint->cluster_count].attributes      = cluster->attr_infos;
     endpoint->clusters[endpoint->cluster_count].is_server       = 1;
     endpoint->cluster_count++;
@@ -482,6 +493,13 @@ void switch_cluster_on_write_attr(zigbee_switch_cluster *cluster,
             cluster->button->pressed_when_high = 0;
         }
     }
+    if (attribute_id == ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_SCENE_GROUP_ID ||
+        attribute_id == ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_DOUBLE_SCENE_ID ||
+        attribute_id == ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_TRIPLE_SCENE_ID ||
+        attribute_id == ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_LONG_PRESS_ACT) {
+        switch_cluster_store_scene_config_to_nv(cluster);
+        return;
+    }
     switch_cluster_store_attrs_to_nv(cluster);
 }
 
@@ -526,5 +544,53 @@ void switch_cluster_load_attrs_from_nv(zigbee_switch_cluster *cluster) {
         printf("Invalid relay_index %d in NV, resetting to default\r\n",
                cluster->relay_index);
         cluster->relay_index = cluster->switch_idx + 1;
+    }
+}
+
+// The NV item size must never change, see zigbee_switch_scene_config
+typedef char switch_scene_config_size_check
+    [(sizeof(zigbee_switch_scene_config) == 6) ? 1 : -1];
+
+static bool long_press_action_valid(uint8_t action) {
+    return action == ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_LEVEL ||
+           action == ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_REPORT;
+}
+
+static void switch_cluster_store_scene_config_to_nv(zigbee_switch_cluster *cluster) {
+    if (!long_press_action_valid(cluster->long_press_action)) {
+        cluster->long_press_action = ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_LEVEL;
+    }
+
+    zigbee_switch_scene_config config = {
+        .scene_group_id        = cluster->scene_group_id,
+        .double_press_scene_id = cluster->double_press_scene_id,
+        .triple_press_scene_id = cluster->triple_press_scene_id,
+        .long_press_action     = cluster->long_press_action,
+        .options               = 0,
+    };
+    hal_nvm_write(NV_ITEM_SWITCH_SCENE_CONFIG(cluster->switch_idx),
+                  sizeof(config), (uint8_t *)&config);
+}
+
+static void switch_cluster_load_scene_config_from_nv(zigbee_switch_cluster *cluster) {
+    zigbee_switch_scene_config config;
+    hal_nvm_status_t st = hal_nvm_read(
+        NV_ITEM_SWITCH_SCENE_CONFIG(cluster->switch_idx), sizeof(config),
+        (uint8_t *)&config);
+
+    if (st != HAL_NVM_SUCCESS) {
+        printf("No switch scene config in NV, using defaults\r\n");
+        return;
+    }
+    cluster->scene_group_id        = config.scene_group_id;
+    cluster->double_press_scene_id = config.double_press_scene_id;
+    cluster->triple_press_scene_id = config.triple_press_scene_id;
+    cluster->long_press_action     = config.long_press_action;
+    // config.options is reserved and ignored
+
+    if (!long_press_action_valid(cluster->long_press_action)) {
+        printf("Invalid long_press_action %d in NV, resetting to default\r\n",
+               cluster->long_press_action);
+        cluster->long_press_action = ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_LEVEL;
     }
 }

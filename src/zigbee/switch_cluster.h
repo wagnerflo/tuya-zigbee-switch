@@ -16,6 +16,17 @@ typedef struct {
     uint8_t  binded_mode;
 } zigbee_switch_cluster_config;
 
+// Stored in its own NV item, so zigbee_switch_cluster_config keeps its size
+// and existing settings survive an OTA update. The size is final: changing it
+// would reset these settings to defaults.
+typedef struct {
+    uint16_t scene_group_id;
+    uint8_t  double_press_scene_id;
+    uint8_t  triple_press_scene_id;
+    uint8_t  long_press_action;
+    uint8_t  options; // reserved for flags, always 0
+} zigbee_switch_scene_config;
+
 typedef struct {
     uint8_t              switch_idx;
     uint8_t              endpoint;
@@ -25,7 +36,11 @@ typedef struct {
     uint8_t              relay_index;
     uint8_t              binded_mode;
     button_t *           button;
-    hal_zigbee_attribute attr_infos[8];
+    uint16_t             scene_group_id;
+    uint8_t              double_press_scene_id;
+    uint8_t              triple_press_scene_id;
+    uint8_t              long_press_action;
+    hal_zigbee_attribute attr_infos[12];
     uint16_t             multistate_state;
     hal_zigbee_attribute multistate_attr_infos[4];
     uint8_t              level_move_rate;

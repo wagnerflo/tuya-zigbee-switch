@@ -38,7 +38,7 @@
          + MAX_COVER_CLUSTERS * CLUSTERS_PER_COVER)
 
 // number of hal_zigbee_attribute entries each *_add_to_endpoint() adds, at most
-#define ATTRS_PER_SWITCH             12 // OnOffSwitchConfig 8
+#define ATTRS_PER_SWITCH             16 // OnOffSwitchConfig 12
                                         // MultistateInput 4
 #define ATTRS_PER_RELAY              5  // OnOff 4 (2 without indicator LED)
                                         // Groups 1

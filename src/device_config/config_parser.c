@@ -214,6 +214,13 @@ void parse_config() {
             switch_clusters[switch_clusters_cnt].relay_index     = switch_clusters_cnt + 1;
             switch_clusters[switch_clusters_cnt].button          = &buttons[buttons_cnt];
             switch_clusters[switch_clusters_cnt].level_move_rate = 50;
+            switch_clusters[switch_clusters_cnt].scene_group_id  = 0;
+            switch_clusters[switch_clusters_cnt].double_press_scene_id =
+                ZCL_ONOFF_CONFIGURATION_SCENE_DISABLED;
+            switch_clusters[switch_clusters_cnt].triple_press_scene_id =
+                ZCL_ONOFF_CONFIGURATION_SCENE_DISABLED;
+            switch_clusters[switch_clusters_cnt].long_press_action =
+                ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_LEVEL;
             buttons_cnt++;
             switch_clusters_cnt++;
         } else if (entry[0] == 'R') {
