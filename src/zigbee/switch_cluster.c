@@ -14,13 +14,15 @@
 
 const uint8_t  multistate_out_of_service = 0;
 const uint8_t  multistate_flags          = 0;
-const uint16_t multistate_num_of_states  = 3;
 
 #define MULTISTATE_NOT_PRESSED     0
 #define MULTISTATE_PRESS           1
 #define MULTISTATE_LONG_PRESS      2
 #define MULTISTATE_POSITION_ON     3
 #define MULTISTATE_POSITION_OFF    4
+
+// present_value uses 0..MULTISTATE_POSITION_OFF
+const uint16_t multistate_num_of_states = MULTISTATE_POSITION_OFF + 1;
 
 extern zigbee_relay_cluster relay_clusters[];
 extern uint8_t relay_clusters_cnt;
