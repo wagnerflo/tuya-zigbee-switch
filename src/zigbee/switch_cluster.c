@@ -20,9 +20,11 @@ const uint8_t  multistate_flags          = 0;
 #define MULTISTATE_LONG_PRESS      2
 #define MULTISTATE_POSITION_ON     3
 #define MULTISTATE_POSITION_OFF    4
+#define MULTISTATE_DOUBLE_PRESS    5
+#define MULTISTATE_TRIPLE_PRESS    6
 
-// present_value uses 0..MULTISTATE_POSITION_OFF
-const uint16_t multistate_num_of_states = MULTISTATE_POSITION_OFF + 1;
+// present_value uses 0..MULTISTATE_TRIPLE_PRESS
+const uint16_t multistate_num_of_states = MULTISTATE_TRIPLE_PRESS + 1;
 
 extern zigbee_relay_cluster relay_clusters[];
 extern uint8_t relay_clusters_cnt;
@@ -131,11 +133,13 @@ void switch_cluster_add_to_endpoint(zigbee_switch_cluster *cluster,
                ZCL_DATA_TYPE_UINT8, ATTR_WRITABLE, cluster->triple_press_scene_id);
     SETUP_ATTR(11, ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_LONG_PRESS_ACT,
                ZCL_DATA_TYPE_ENUM8, ATTR_WRITABLE, cluster->long_press_action);
+    SETUP_ATTR(12, ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_REPORT_MULTI_PRESS,
+               ZCL_DATA_TYPE_BOOLEAN, ATTR_WRITABLE, cluster->report_multi_press);
 
     // Configuration
     endpoint->clusters[endpoint->cluster_count].cluster_id =
         ZCL_CLUSTER_ON_OFF_SWITCH_CONFIG;
-    endpoint->clusters[endpoint->cluster_count].attribute_count = 12;
+    endpoint->clusters[endpoint->cluster_count].attribute_count = 13;
     endpoint->clusters[endpoint->cluster_count].attributes      = cluster->attr_infos;
     endpoint->clusters[endpoint->cluster_count].is_server       = 1;
     endpoint->cluster_count++;
@@ -362,6 +366,58 @@ void switch_cluster_level_control(zigbee_switch_cluster *cluster) {
     }
 }
 
+static void switch_cluster_scene_recall(zigbee_switch_cluster *cluster) {
+    if (hal_zigbee_get_network_status() != HAL_ZIGBEE_NETWORK_JOINED) {
+        return;
+    }
+
+    hal_zigbee_cmd c = build_scene_recall_cmd(
+        cluster->endpoint, cluster->scene_group_id, cluster->press_scene_id);
+    hal_zigbee_send_cmd_to_bindings(&c);
+}
+
+// Determine press index and scene of a momentary press, at press-down.
+// The button's multi_press_cnt keeps counting for the factory reset; a long
+// press ends the sequence, so the next press counts as press 1 again.
+static void switch_cluster_update_press_state(zigbee_switch_cluster *cluster) {
+    if (cluster->button->multi_press_cnt <= 1 || cluster->last_press_was_long) {
+        cluster->press_index = 1;
+    } else if (cluster->press_index < UINT8_MAX) {
+        cluster->press_index++;
+    }
+    cluster->last_press_was_long = 0;
+
+    cluster->press_scene_id = ZCL_ONOFF_CONFIGURATION_SCENE_DISABLED;
+    // In LONG mode short presses send no binding action, so no scene either
+    if (cluster->binded_mode == ZCL_ONOFF_CONFIGURATION_BINDED_MODE_LONG) {
+        return;
+    }
+    if (cluster->press_index == 2) {
+        cluster->press_scene_id = cluster->double_press_scene_id;
+    } else if (cluster->press_index == 3) {
+        cluster->press_scene_id = cluster->triple_press_scene_id;
+    }
+}
+
+static bool switch_cluster_press_has_scene(const zigbee_switch_cluster *cluster) {
+    return cluster->press_scene_id != ZCL_ONOFF_CONFIGURATION_SCENE_DISABLED;
+}
+
+// Multistate value for press-down: double/triple press only when it sends a
+// scene or report_multi_press is set, so default configs report as before
+static uint16_t switch_cluster_press_multistate(const zigbee_switch_cluster *cluster) {
+    if (!switch_cluster_press_has_scene(cluster) && !cluster->report_multi_press) {
+        return MULTISTATE_PRESS;
+    }
+    if (cluster->press_index == 2) {
+        return MULTISTATE_DOUBLE_PRESS;
+    }
+    if (cluster->press_index == 3) {
+        return MULTISTATE_TRIPLE_PRESS;
+    }
+    return MULTISTATE_PRESS;
+}
+
 void switch_cluster_on_button_press(zigbee_switch_cluster *cluster) {
     switch_cluster_flash_indicator(cluster);
 
@@ -378,15 +434,23 @@ void switch_cluster_on_button_press(zigbee_switch_cluster *cluster) {
         return;
     }
 
-    if (cluster->relay_mode == ZCL_ONOFF_CONFIGURATION_RELAY_MODE_RISE) {
+    switch_cluster_update_press_state(cluster);
+    bool has_scene = switch_cluster_press_has_scene(cluster);
+
+    // A scene press leaves the relay alone, so a local lamp doesn't flash
+    if (cluster->relay_mode == ZCL_ONOFF_CONFIGURATION_RELAY_MODE_RISE && !has_scene) {
         switch_cluster_relay_action_on(cluster);
     }
 
     if (cluster->binded_mode == ZCL_ONOFF_CONFIGURATION_BINDED_MODE_RISE) {
-        switch_cluster_binding_action_on(cluster);
+        if (has_scene) {
+            switch_cluster_scene_recall(cluster);
+        } else {
+            switch_cluster_binding_action_on(cluster);
+        }
     }
 
-    cluster->multistate_state = MULTISTATE_PRESS;
+    cluster->multistate_state = switch_cluster_press_multistate(cluster);
     hal_zigbee_notify_attribute_changed(cluster->endpoint,
                                         ZCL_CLUSTER_MULTISTATE_INPUT_BASIC,
                                         ZCL_ATTR_MULTISTATE_INPUT_PRESENT_VALUE);
@@ -413,11 +477,18 @@ void switch_cluster_on_button_release(zigbee_switch_cluster *cluster) {
     }
 
     if (cluster->multistate_state != MULTISTATE_LONG_PRESS) {
-        if (cluster->relay_mode == ZCL_ONOFF_CONFIGURATION_RELAY_MODE_SHORT) {
+        bool has_scene = switch_cluster_press_has_scene(cluster);
+
+        if (cluster->relay_mode == ZCL_ONOFF_CONFIGURATION_RELAY_MODE_SHORT &&
+            !has_scene) {
             switch_cluster_relay_action_on(cluster);
         }
         if (cluster->binded_mode == ZCL_ONOFF_CONFIGURATION_BINDED_MODE_SHORT) {
-            switch_cluster_binding_action_on(cluster);
+            if (has_scene) {
+                switch_cluster_scene_recall(cluster);
+            } else {
+                switch_cluster_binding_action_on(cluster);
+            }
         }
     } else {
         // This is end of long press, send zcl_level stop
@@ -435,6 +506,8 @@ void switch_cluster_on_button_long_press(zigbee_switch_cluster *cluster) {
         // Toggle does not support modes (RISE, SHORT, LONG)
         return;
     }
+
+    cluster->last_press_was_long = 1;
 
     if (cluster->relay_mode == ZCL_ONOFF_CONFIGURATION_RELAY_MODE_LONG) {
         if (switch_cluster_has_valid_relay(cluster)) {
@@ -496,7 +569,8 @@ void switch_cluster_on_write_attr(zigbee_switch_cluster *cluster,
     if (attribute_id == ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_SCENE_GROUP_ID ||
         attribute_id == ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_DOUBLE_SCENE_ID ||
         attribute_id == ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_TRIPLE_SCENE_ID ||
-        attribute_id == ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_LONG_PRESS_ACT) {
+        attribute_id == ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_LONG_PRESS_ACT ||
+        attribute_id == ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_REPORT_MULTI_PRESS) {
         switch_cluster_store_scene_config_to_nv(cluster);
         return;
     }
@@ -560,13 +634,15 @@ static void switch_cluster_store_scene_config_to_nv(zigbee_switch_cluster *clust
     if (!long_press_action_valid(cluster->long_press_action)) {
         cluster->long_press_action = ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_LEVEL;
     }
+    cluster->report_multi_press = cluster->report_multi_press ? 1 : 0;
 
     zigbee_switch_scene_config config = {
         .scene_group_id        = cluster->scene_group_id,
         .double_press_scene_id = cluster->double_press_scene_id,
         .triple_press_scene_id = cluster->triple_press_scene_id,
         .long_press_action     = cluster->long_press_action,
-        .options               = 0,
+        .options               = cluster->report_multi_press
+                                     ? SWITCH_SCENE_OPTION_REPORT_MULTI_PRESS : 0,
     };
     hal_nvm_write(NV_ITEM_SWITCH_SCENE_CONFIG(cluster->switch_idx),
                   sizeof(config), (uint8_t *)&config);
@@ -586,7 +662,9 @@ static void switch_cluster_load_scene_config_from_nv(zigbee_switch_cluster *clus
     cluster->double_press_scene_id = config.double_press_scene_id;
     cluster->triple_press_scene_id = config.triple_press_scene_id;
     cluster->long_press_action     = config.long_press_action;
-    // config.options is reserved and ignored
+    cluster->report_multi_press =
+        (config.options & SWITCH_SCENE_OPTION_REPORT_MULTI_PRESS) ? 1 : 0;
+    // other option bits are reserved and ignored
 
     if (!long_press_action_valid(cluster->long_press_action)) {
         printf("Invalid long_press_action %d in NV, resetting to default\r\n",

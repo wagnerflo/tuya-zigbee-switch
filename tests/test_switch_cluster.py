@@ -15,6 +15,7 @@ from tests.zcl_consts import (
     ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_MODE,
     ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_RELAY_INDEX,
     ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_RELAY_MODE,
+    ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_REPORT_MULTI_PRESS,
     ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_SCENE_GROUP_ID,
     ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_TRIPLE_SCENE_ID,
     ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_TYPE,
@@ -106,10 +107,16 @@ ATTR_TEST_CASES = [
         expected=str(ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_LEVEL),
     ),
     AttrValueTestCase(
+        name="Report Multi Press",
+        cluster=ZCL_CLUSTER_ON_OFF_SWITCH_CONFIG,
+        attr=ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_REPORT_MULTI_PRESS,
+        expected="0",
+    ),
+    AttrValueTestCase(
         name="Multistate Number of States",
         cluster=ZCL_CLUSTER_MULTISTATE_INPUT_BASIC,
         attr=ZCL_ATTR_MULTISTATE_INPUT_NUMBER_OF_STATES,
-        expected="5",
+        expected="7",
     ),
     AttrValueTestCase(
         name="Multistate Present Value",
@@ -163,6 +170,7 @@ def test_switch_cluster_attributes_preserved_via_nvm() -> None:
         ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_LONG_PRESS_ACT: str(
             ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_REPORT
         ),
+        ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_REPORT_MULTI_PRESS: "1",
     }
 
     # First session: write all test values
@@ -197,6 +205,7 @@ SCENE_CONFIG_DEFAULTS = {
     ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_LONG_PRESS_ACT: str(
         ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_LEVEL
     ),
+    ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_REPORT_MULTI_PRESS: "0",
 }
 
 
@@ -217,6 +226,7 @@ def test_switch_scene_config_is_per_switch() -> None:
         ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_LONG_PRESS_ACT: str(
             ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_REPORT
         ),
+        ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_REPORT_MULTI_PRESS: "1",
     }
 
     with StubProc(device_config=device_config) as proc:
@@ -285,3 +295,26 @@ def test_long_press_action_invalid_value_falls_back_to_level(value: int) -> None
             1, ZCL_CLUSTER_ON_OFF_SWITCH_CONFIG,
             ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_LONG_PRESS_ACT,
         ) == level
+
+
+def test_report_multi_press_normalized_to_boolean() -> None:
+    """Any non-zero value enables the flag; it reads back and persists as 1."""
+    device_config = "A;B;SA0u;RB0;"
+
+    with StubProc(device_config=device_config) as proc:
+        device = Device(proc)
+        device.write_zigbee_attr(
+            1, ZCL_CLUSTER_ON_OFF_SWITCH_CONFIG,
+            ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_REPORT_MULTI_PRESS, 2,
+        )
+        assert device.read_zigbee_attr(
+            1, ZCL_CLUSTER_ON_OFF_SWITCH_CONFIG,
+            ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_REPORT_MULTI_PRESS,
+        ) == "1"
+
+    with StubProc(device_config=device_config) as proc:
+        device = Device(proc)
+        assert device.read_zigbee_attr(
+            1, ZCL_CLUSTER_ON_OFF_SWITCH_CONFIG,
+            ZCL_ATTR_ONOFF_CONFIGURATION_SWITCH_REPORT_MULTI_PRESS,
+        ) == "1"

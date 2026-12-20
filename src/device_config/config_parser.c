@@ -221,6 +221,7 @@ void parse_config() {
                 ZCL_ONOFF_CONFIGURATION_SCENE_DISABLED;
             switch_clusters[switch_clusters_cnt].long_press_action =
                 ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_LEVEL;
+            switch_clusters[switch_clusters_cnt].report_multi_press = 0;
             buttons_cnt++;
             switch_clusters_cnt++;
         } else if (entry[0] == 'R') {

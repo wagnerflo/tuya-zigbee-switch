@@ -24,8 +24,12 @@ typedef struct {
     uint8_t  double_press_scene_id;
     uint8_t  triple_press_scene_id;
     uint8_t  long_press_action;
-    uint8_t  options; // reserved for flags, always 0
+    uint8_t  options; // SWITCH_SCENE_OPTION_* flags, other bits reserved (0)
 } zigbee_switch_scene_config;
+
+// Report double/triple press to the Multistate cluster also for presses that
+// send no scene
+#define SWITCH_SCENE_OPTION_REPORT_MULTI_PRESS    0x01
 
 typedef struct {
     uint8_t              switch_idx;
@@ -40,12 +44,17 @@ typedef struct {
     uint8_t              double_press_scene_id;
     uint8_t              triple_press_scene_id;
     uint8_t              long_press_action;
-    hal_zigbee_attribute attr_infos[12];
+    uint8_t              report_multi_press;
+    hal_zigbee_attribute attr_infos[13];
     uint16_t             multistate_state;
     hal_zigbee_attribute multistate_attr_infos[4];
     uint8_t              level_move_rate;
     uint8_t              level_move_direction;
     led_t *              indicator_led;
+    // Multi-press state of the current press (momentary mode only)
+    uint8_t              press_index;         // 1 = single, 2 = double, ...
+    uint8_t              press_scene_id;      // scene to recall, or SCENE_DISABLED
+    uint8_t              last_press_was_long; // next press starts a new sequence
 } zigbee_switch_cluster;
 
 void switch_cluster_add_to_endpoint(zigbee_switch_cluster *cluster,
