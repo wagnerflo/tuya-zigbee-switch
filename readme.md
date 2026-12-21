@@ -68,6 +68,7 @@ Some quick links:
 - ⚙️ [usage/](./docs/usage/)
   - [endpoints.md](./docs/usage/endpoints.md) 
   - [change_device_type.md](./docs/usage/change_device_type.md)
+  - [multi_press_scenes.md](./docs/usage/multi_press_scenes.md)
 
 ## 💬 Chat
 

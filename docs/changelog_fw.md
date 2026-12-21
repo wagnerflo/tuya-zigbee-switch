@@ -8,6 +8,17 @@ Please describe what you are working on, under ## Upcoming
 
 ------------------------------------------------------->
 
+## Upcoming
+
+### Features
+
+- **Multi-press scene recall**: a double or triple press of a push button recalls a scene in the
+  bound group (Scenes client cluster on the switch endpoints, `RecallScene`), without a home
+  automation system in the loop. Disabled by default. Read [doc](/docs/usage/multi_press_scenes.md).
+  - New switch config attributes: scene group ID, double/triple press scene ID,
+    long press action (level control or report only), report multi-press
+  - Press action reports `double_press` (5) and `triple_press` (6)
+
 ## 1.1.3
 
 ### Features

@@ -17,6 +17,8 @@ Here is an example table:
 | ...      | OnOff server | ...                                                                                          |
 | 2N       | OnOff server | Controls Relay N state. Add to a group or bind it with another device to control the relay.  |
 
+Besides OnOff, the switch endpoints (1 to N) also have LevelControl and Scenes client clusters. LevelControl is used for dimming on long press, Scenes for [multi-press scene recall](/docs/usage/multi_press_scenes.md).
+
 ## Usage Examples
 
 ### Controlling a Smart Bulb
