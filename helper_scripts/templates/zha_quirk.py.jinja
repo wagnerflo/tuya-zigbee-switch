@@ -3,7 +3,7 @@ from typing import Final
 from zhaquirks import CustomCluster
 from zigpy.quirks.v2 import QuirkBuilder, ReportingConfig, SensorDeviceClass, EntityType
 from zigpy.zcl import ClusterType, foundation
-from zigpy.zcl.clusters.general import OnOffConfiguration, SwitchType, MultistateInput, OnOff, Basic
+from zigpy.zcl.clusters.general import OnOffConfiguration, SwitchType, MultistateInput, OnOff, Basic, Scenes
 from zigpy.zcl.clusters.closures import WindowCovering
 from zigpy.zcl.foundation import ZCLAttributeDef
 import zigpy.types as t
@@ -18,6 +18,10 @@ class BindedMode(t.enum8):
     PressStart = 0x01
     LongPress = 0x02
     ShortPress = 0x03
+
+class LongPressAction(t.enum8):
+    Level = 0x00
+    ReportOnly = 0x01
 
 class SwitchActions(t.enum8):
     OnOff = 0x00
@@ -91,6 +95,55 @@ class CustomOnOffConfigurationCluster(CustomCluster, OnOffConfiguration):
             access="rw",
             is_manufacturer_specific=False,
         )
+
+        scene_group_id = ZCLAttributeDef(
+            id=0xff06,
+            type=t.uint16_t,
+            access="rw",
+            is_manufacturer_specific=False,
+        )
+
+        # 255 = disabled
+        double_press_scene_id = ZCLAttributeDef(
+            id=0xff07,
+            type=t.uint8_t,
+            access="rw",
+            is_manufacturer_specific=False,
+        )
+
+        # 255 = disabled
+        triple_press_scene_id = ZCLAttributeDef(
+            id=0xff08,
+            type=t.uint8_t,
+            access="rw",
+            is_manufacturer_specific=False,
+        )
+
+        long_press_action = ZCLAttributeDef(
+            id=0xff09,
+            type=LongPressAction,
+            access="rw",
+            is_manufacturer_specific=False,
+        )
+
+        report_multi_press = ZCLAttributeDef(
+            id=0xff0a,
+            type=t.Bool,
+            access="rw",
+            is_manufacturer_specific=False,
+        )
+
+
+# MultistateInput present_value of switch endpoints
+SWITCH_PRESS_ACTIONS = {
+    0: "released",
+    1: "press",
+    2: "long_press",
+    3: "position_on",
+    4: "position_off",
+    5: "double_press",
+    6: "triple_press",
+}
 
 
 class CustomMultistateInputCluster(CustomCluster, MultistateInput):
@@ -322,6 +375,9 @@ for config in CONFIGS:
             .adds(CustomOnOffConfigurationCluster, endpoint_id=endpoint_id)
             .removes(MultistateInput.cluster_id, cluster_type=ClusterType.Client, endpoint_id=endpoint_id)
             .adds(CustomMultistateInputCluster, endpoint_id=endpoint_id)
+            # Scenes client to bind for double/triple press scene recall. Added
+            # here, so devices updated by OTA don't need to be re-paired.
+            .adds(Scenes, cluster_type=ClusterType.Client, endpoint_id=endpoint_id)
             .enum(
                 CustomOnOffConfigurationCluster.AttributeDefs.switch_actions.name,
                 SwitchActions,
@@ -387,6 +443,54 @@ for config in CONFIGS:
                 step=1,
                 endpoint_id=endpoint_id,
             )
+            .number(
+                CustomOnOffConfigurationCluster.AttributeDefs.scene_group_id.name,
+                CustomOnOffConfigurationCluster.cluster_id,
+                translation_key="scene_group_id_"+str(endpoint_id),
+                fallback_name="Scene group ID "+str(endpoint_id),
+                min_value=0,
+                max_value=0xFFF7,
+                step=1,
+                mode="box",
+                endpoint_id=endpoint_id,
+            )
+            .number(
+                CustomOnOffConfigurationCluster.AttributeDefs.double_press_scene_id.name,
+                CustomOnOffConfigurationCluster.cluster_id,
+                translation_key="double_press_scene_id_"+str(endpoint_id),
+                fallback_name="Double press scene ID "+str(endpoint_id),
+                min_value=0,
+                max_value=255,
+                step=1,
+                mode="box",
+                endpoint_id=endpoint_id,
+            )
+            .number(
+                CustomOnOffConfigurationCluster.AttributeDefs.triple_press_scene_id.name,
+                CustomOnOffConfigurationCluster.cluster_id,
+                translation_key="triple_press_scene_id_"+str(endpoint_id),
+                fallback_name="Triple press scene ID "+str(endpoint_id),
+                min_value=0,
+                max_value=255,
+                step=1,
+                mode="box",
+                endpoint_id=endpoint_id,
+            )
+            .enum(
+                CustomOnOffConfigurationCluster.AttributeDefs.long_press_action.name,
+                LongPressAction,
+                CustomOnOffConfigurationCluster.cluster_id,
+                translation_key="long_press_action_"+str(endpoint_id),
+                fallback_name="Long press action "+str(endpoint_id),
+                endpoint_id=endpoint_id,
+            )
+            .switch(
+                CustomOnOffConfigurationCluster.AttributeDefs.report_multi_press.name,
+                CustomOnOffConfigurationCluster.cluster_id,
+                translation_key="report_multi_press_"+str(endpoint_id),
+                fallback_name="Report multi press "+str(endpoint_id),
+                endpoint_id=endpoint_id,
+            )
             .sensor(
                 MultistateInput.AttributeDefs.present_value.name,
                 MultistateInput.cluster_id,
@@ -395,7 +499,8 @@ for config in CONFIGS:
                 endpoint_id=endpoint_id,
                 reporting_config=ReportingConfig(min_interval=0, max_interval=300, reportable_change=1),
                 device_class=SensorDeviceClass.ENUM,
-                attribute_converter = lambda x: {0: "released", 1: "press", 2: "long_press", 3: "position_on", 4: "position_off"}[int(x)]
+                # Unknown values (e.g. from newer firmware) must not raise
+                attribute_converter = lambda x: SWITCH_PRESS_ACTIONS.get(int(x), "unknown"),
             )
         )
     for endpoint_id in range(switch_cnt + 1, switch_cnt + min(relay_cnt, indicators_cnt) + 1):
