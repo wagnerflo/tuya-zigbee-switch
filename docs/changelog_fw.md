@@ -8,6 +8,21 @@ Please describe what you are working on, under ## Upcoming
 
 ------------------------------------------------------->
 
+## Upcoming
+
+### Bugs
+
+- **Fixed**
+  - Out-of-bounds writes with large device configs: the shared cluster pool had a fixed size
+    of 32 entries without bounds check (a 4-gang switch already used all 32), and the
+    endpoint lookup tables were one entry too short for a cluster on endpoint 10. The pool
+    is now sized from the per-type maxima, the tables from the endpoint limit.
+
+### Changes
+
+- `make tests-sanitize` runs the test suite with the stub built with AddressSanitizer and
+  UndefinedBehaviorSanitizer
+
 ## 1.1.3
 
 ### Features
