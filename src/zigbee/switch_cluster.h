@@ -50,6 +50,7 @@ typedef struct {
     hal_zigbee_attribute multistate_attr_infos[4];
     uint8_t              level_move_rate;
     uint8_t              level_move_direction;
+    uint8_t              level_move_sent; // Move sent on long press, Stop due on release
     led_t *              indicator_led;
     // Multi-press state of the current press (momentary mode only)
     uint8_t              press_index;         // 1 = single, 2 = double, ...

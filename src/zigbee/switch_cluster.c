@@ -358,6 +358,7 @@ void switch_cluster_level_control(zigbee_switch_cluster *cluster) {
                                                   cluster->level_move_direction,
                                                   cluster->level_move_rate);
     hal_zigbee_send_cmd_to_bindings(&c);
+    cluster->level_move_sent = 1;
 
     if (cluster->level_move_direction == ZCL_LEVEL_MOVE_DOWN) {
         cluster->level_move_direction = ZCL_LEVEL_MOVE_UP;
@@ -490,9 +491,12 @@ void switch_cluster_on_button_release(zigbee_switch_cluster *cluster) {
                 switch_cluster_binding_action_on(cluster);
             }
         }
-    } else {
-        // This is end of long press, send zcl_level stop
+    } else if (cluster->level_move_sent) {
+        // End of a long press that started a level move: stop it. Decided by
+        // what was sent, not by long_press_action, which may have changed
+        // while the button was held.
         switch_cluster_level_stop(cluster);
+        cluster->level_move_sent = 0;
     }
 
     cluster->multistate_state = MULTISTATE_NOT_PRESSED;
@@ -519,7 +523,10 @@ void switch_cluster_on_button_long_press(zigbee_switch_cluster *cluster) {
         switch_cluster_binding_action_on(cluster);
     }
 
-    switch_cluster_level_control(cluster);
+    cluster->level_move_sent = 0;
+    if (cluster->long_press_action == ZCL_ONOFF_CONFIGURATION_LONG_PRESS_ACTION_LEVEL) {
+        switch_cluster_level_control(cluster);
+    }
 
     cluster->multistate_state = MULTISTATE_LONG_PRESS;
     hal_zigbee_notify_attribute_changed(cluster->endpoint,
